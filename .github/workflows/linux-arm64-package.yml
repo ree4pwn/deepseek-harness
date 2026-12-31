@@ -102,6 +102,21 @@ jobs:
           ls -lh apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts || true
           df -h /
 
+      - name: Report unpacked payload composition
+        if: always()
+        run: |
+          root=apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/linux-arm64-unpacked
+          [ -d "$root" ] || exit 0
+          echo "== total =="
+          du -sh "$root"
+          echo "== top level =="
+          du -sh "$root"/* 2>/dev/null | sort -h
+          echo "== resources =="
+          du -sh "$root"/resources/* 2>/dev/null | sort -h
+          echo "== dsh runtime =="
+          du -sh "$root"/resources/runtime/primary-runtime 2>/dev/null | sort -h
+          du -sh "$root"/resources/app.asar "$root"/resources/app.asar.unpacked 2>/dev/null | sort -h
+
       - uses: actions/upload-artifact@v4
         if: ${{ success() && !inputs.directory_only }}
         with:
