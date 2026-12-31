@@ -22,7 +22,7 @@ export const desktopPublishTargetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x
  */
 export function desktopUpdatePayloadFilename(version: string, target: keyof typeof desktopPackageWorkflows): string {
   if (target === 'linux-x64') return `deepseek-harness-${version}-linux-x86_64.AppImage`
-  if (target === 'linux-arm64') return `deepseek-harness-${version}-linux-aarch64.AppImage`
+  if (target === 'linux-arm64') return `deepseek-harness-${version}-linux-arm64.AppImage`
   const suffix = `${target}.${target.startsWith('win-') ? 'exe' : 'zip'}`
   return `deepseek-harness-${version}-${suffix}`
 }
