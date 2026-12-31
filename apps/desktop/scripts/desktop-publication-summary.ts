@@ -46,7 +46,7 @@ export async function desktopPublicationSummary(
   const feeds: string[] = []
   const percentageRows: string[] = []
   const signingResult = target.startsWith('win-') ? 'EXE 签名校验通过' : 'DMG 校验通过<br>ZIP 内应用校验通过'
-  const installerExtension = { 'mac-arm64': '.dmg', 'mac-x64': '.dmg', 'win-x64': '.exe', 'win-arm64': '.exe', 'linux-x64': '.AppImage' }[target]
+  const installerExtension = { 'mac-arm64': '.dmg', 'mac-x64': '.dmg', 'win-x64': '.exe', 'win-arm64': '.exe', 'linux-x64': '.AppImage', 'linux-arm64': '.AppImage' }[target]
   for (const { channel, plan } of plans) {
     const origin = new URL(plan.publicUrl).origin
     const url = (key: string) => `${origin}/${key.split('/').map(encodeURIComponent).join('/')}`
