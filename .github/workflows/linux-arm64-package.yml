@@ -1,0 +1,111 @@
+# 在 GitHub Actions 的 arm64 托管 runner 上构建 DeepSeek Harness 的 aarch64 Linux AppImage。
+#
+# 前提（缺一不可）：
+#   1. 本文件放在你自己 fork 的默认分支上（workflow_dispatch 只从默认分支读取工作流）。
+#   2. fork 已打上 linux-arm64 目标补丁，见同目录 dsh-linux-arm64-PATCH.md。
+#   3. fork 保持 public：arm64 标准托管 runner 仅在公开仓库免费无限使用。
+#
+# 产物：limits 内未签名 AppImage，形如
+#   deepseek-harness-<version>-linux-arm64-unsigned.AppImage
+# 未签名产物不带自动更新 feed，只能手动分发。
+
+name: Package Desktop · Linux · arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      directory_only:
+        description: '只构建未打包目录（调试用，跳过 AppImage 产出）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dsh-linux-arm64-package
+  cancel-in-progress: false
+
+env:
+  CI: 'true'
+  DSH_DESKTOP_TARGET_PLATFORM: linux
+  DSH_DESKTOP_TARGET_ARCH: arm64
+  # 必须是绝对路径：脚本会校验。
+  DSH_DESKTOP_PACKAGE_CACHE_DIR: ${{ github.workspace }}/.desktop-cache
+  ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.desktop-cache/electron-builder
+  # Node/Python/wheel 从 nodejs.org、GitHub Releases、PyPI 下载，冷缓存时放宽超时。
+  DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS: '600000'
+
+jobs:
+  package:
+    name: linux-arm64 AppImage
+    runs-on: ubuntu-24.04-arm
+    # 默认上限 360 分钟；留 10 分钟余量给 artifact 上传。
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Reclaim disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+                      /usr/local/share/boost /usr/share/swift \
+                      /opt/hostedtoolcache/CodeQL /usr/lib/jvm || true
+          sudo docker image prune -af || true
+          df -h /
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+
+      - name: Resolve pnpm store path
+        run: echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.PNPM_STORE }}
+            .desktop-cache
+          key: dsh-arm64-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            dsh-arm64-
+
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify the linux-arm64 target patch
+        run: |
+          set -euo pipefail
+          grep -q "linux-arm64" apps/desktop/scripts/desktop-build-paths.mjs
+          grep -q "linux-arm64" apps/desktop/scripts/package-target.ts
+          grep -q "package:linux:arm64" apps/desktop/package.json
+          echo "linux-arm64 target patch present"
+
+      - name: Build unsigned arm64 AppImage
+        if: ${{ !inputs.directory_only }}
+        run: pnpm --filter @deepseek-ai/dsh-desktop run package:linux:arm64:local
+
+      - name: Build unsigned arm64 directory only
+        if: ${{ inputs.directory_only }}
+        run: pnpm --filter @deepseek-ai/dsh-desktop run package:linux:arm64:local -- --dir
+
+      - name: Report artifacts and disk
+        if: always()
+        run: |
+          ls -lh apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts || true
+          df -h /
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() && !inputs.directory_only }}
+        with:
+          name: dsh-linux-arm64-appimage-unsigned
+          path: apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
